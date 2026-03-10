@@ -5,6 +5,7 @@ A machine learning project that predicts housing prices in Broward County, Flori
 ## Project Overview
 
 This project builds a predictive model for home prices in Broward County using:
+
 - **Historical housing data** from Zillow (ZHVI - Zillow Home Value Index)
 - **Economic indicators** including:
   - Mortgage rates (30-year fixed)
@@ -58,26 +59,32 @@ The model uses a **Random Forest regression algorithm** to capture non-linear re
 ## Installation & Setup
 
 ### Prerequisites
+
 - Python 3.7+
 - pip (Python package installer)
 
 ### Step 1: Clone/Download the Project
+
 ```bash
 cd "c:\Users\awild\Desktop\Broward HOUSING Prices"
 ```
 
 ### Step 2: Install Dependencies
+
 ```bash
 pip install -r requirements.txt
 ```
 
 **Or install individually:**
+
 ```bash
 pip install pandas requests scikit-learn matplotlib pyarrow numpy
 ```
 
 ### Step 3: Verify Setup
+
 Run the smoke test to verify data is accessible:
+
 ```bash
 python smoke_test.py
 ```
@@ -92,11 +99,13 @@ Columns: ['Florida', 'California', 'Texas', ...]
 ## Usage
 
 ### Quick Start: Run the Complete Pipeline
+
 ```bash
 python run_full_pipeline.py
 ```
 
 This executes all steps:
+
 1. **Step 1**: Downloads latest economic data from FRED
 2. **Step 2**: Processes Zillow housing data (extracts Florida data for Broward)
 3. **Step 3**: Merges housing and economic data, creates engineered features
@@ -132,13 +141,16 @@ python debug_parquet.py
 ## Model Details
 
 ### Algorithm
+
 - **Algorithm**: Random Forest Regressor
 - **Estimators**: 200 trees
 - **Max Depth**: 10 (prevents overfitting)
 - **Random State**: 42 (reproducibility)
 
 ### Features Used
+
 The model uses both current and lagged economic indicators:
+
 - `MORTGAGE30US` - Current 30-year mortgage rate
 - `FLBROW5URN` - Current Broward unemployment rate
 - `MORTGAGE30US_3M_Lag` - Mortgage rate from 3 months ago
@@ -148,6 +160,7 @@ The model uses both current and lagged economic indicators:
 **Why lags?** Housing prices don't immediately respond to interest rate changes; the lag captures delayed market reactions.
 
 ### Train/Test Split
+
 - **Training data**: Historical data from 2014-2023 (281 months)
 - **Testing data**: Most recent 24 months (2 years)
 - **Reason**: Time-series data requires temporal ordering; we don't shuffle randomly
@@ -155,6 +168,7 @@ The model uses both current and lagged economic indicators:
 ### Performance Metrics
 
 The model outputs:
+
 - **MAE** (Mean Absolute Error): Average prediction error in dollars
 - **RMSE** (Root Mean Squared Error): Standard deviation of prediction errors
 - **R² Score**: Proportion of variance explained (0-1, higher is better)
@@ -168,6 +182,7 @@ R-Squared Score: 0.8234
 ```
 
 ### Feature Importance
+
 The model identifies which economic factors most strongly drive Broward housing prices:
 ```
 --- MARKET DRIVERS (IMPORTANCE) ---
@@ -181,16 +196,19 @@ Mortgage_6M_Lag       0.05
 ## Data Processing Pipeline
 
 ### Step 1: Data Download
+
 - Fetches mortgage rates, unemployment, and CPI from Federal Reserve FRED database
 - Stores as CSV files for local processing
 
 ### Step 2: Housing Data Processing
+
 - Loads Zillow ZHVI parquet file
 - Extracts Florida state data (index for Broward County housing)
 - Converts from wide format (dates as columns) to long format (time-series)
 - Outputs: `broward_zillow.csv`
 
 ### Step 3: Feature Engineering & Merging
+
 - Aligns all datasets to monthly frequency
 - Performs inner join (keeps only matching dates across all sources)
 - Creates lagged features (3-month and 6-month economic lags)
@@ -198,11 +216,13 @@ Mortgage_6M_Lag       0.05
 - Outputs: `broward_model_ready_data.csv` (305 clean training rows)
 
 ### Step 4: Model Training
+
 - Splits data: 281 historical rows (training) + 24 recent rows (testing)
 - Trains Random Forest on historical data
 - Tests on recent 2 years to validate generalization
 
 ### Step 5: Evaluation & Visualization
+
 - Calculates MAE, RMSE, R² metrics
 - Plots actual vs predicted prices
 - Exports feature importance ranking
@@ -228,15 +248,18 @@ python train_broward_model.py
 ## Troubleshooting
 
 ### Error: "ModuleNotFoundError: No module named 'pandas'"
+
 **Solution**: Install dependencies
 ```bash
 pip install -r requirements.txt
 ```
 
 ### Error: "Could not find 'RegionName' column in parquet"
+
 **Solution**: The data format issue has been fixed. Use the latest `run_full_pipeline.py` which expects state columns instead.
 
 ### Error: "File ZHVI.parquet not found"
+
 **Solution**: Ensure you're running from the project directory:
 ```bash
 cd "c:\Users\awild\Desktop\Broward HOUSING Prices"
@@ -244,6 +267,7 @@ python run_full_pipeline.py
 ```
 
 ### FRED Data Download Fails
+
 **Solution**: Check your internet connection. The script will retry or use cached data if available.
 
 ## Model Interpretation
@@ -251,6 +275,7 @@ python run_full_pipeline.py
 ### What the Model Learns
 
 The Random Forest identifies patterns like:
+
 - **Mortgage rates ↑ → Housing prices ↓** (higher borrowing costs reduce demand)
 - **Unemployment ↓ → Housing prices ↑** (better economy drives demand)
 - **Lagged mortgage rates matter** (market takes 3-6 months to fully react)
@@ -258,6 +283,7 @@ The Random Forest identifies patterns like:
 ### Prediction Accuracy
 
 For Broward County (recent 2 years):
+
 - Expected MAE: $10K-$15K (reasonable for $300-400K homes)
 - Expected R²: 0.75-0.85 (explains 75-85% of price variation)
 
@@ -266,12 +292,14 @@ Note: Housing prices are complex; other factors (local development, school quali
 ## Limitations & Future Improvements
 
 ### Current Limitations
+
 - Uses state-level data (Florida average) rather than county-specific rates
 - Limited economic features (mortgage, unemployment, CPI only)
 - Historical data only; no forward-looking indicators
 - 2014+ data focus may miss longer-term trends
 
 ### Possible Improvements
+
 1. Add more features:
    - Population growth rate
    - Credit availability indices
@@ -302,6 +330,7 @@ Created as a housing market analysis project using public FRED and Zillow data.
 ## Contact & Support
 
 For issues or questions:
+
 1. Check the Troubleshooting section above
 2. Review printed error messages carefully
 3. Verify all dependencies are installed: `pip install -r requirements.txt`
