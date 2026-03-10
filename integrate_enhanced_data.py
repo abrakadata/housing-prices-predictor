@@ -55,16 +55,23 @@ def integrate_census_data(df_base):
 
 
 def add_school_quality_features(df):
-    """Add school quality features (static or time-invariant)"""
+    """Add free school quality proxy features from NCES/Urban data."""
     print("\n=== ADDING SCHOOL QUALITY FEATURES ===")
-    
-    # For now, use Broward County average (would be refined with API data)
-    # Broward has ~307 schools with average rating around 6-7 out of 10
-    df['school_district_avg_rating'] = 6.5  # Placeholder - would vary by location/time
-    
-    print("✓ Added school quality feature (placeholder - needs GreatSchools API)")
-    print("  Note: Real implementation would vary by neighborhood/zip code")
-    
+
+    school_file = 'broward_school_quality_free_data.csv'
+    if not os.path.exists(school_file):
+        print(f"⚠️  {school_file} not found. Run fetch_enhanced_data.py first.")
+        return df
+
+    school_df = pd.read_csv(school_file, parse_dates=['Date']).set_index('Date')
+    before_cols = set(df.columns)
+    df = df.join(school_df, how='left')
+
+    added_cols = [c for c in df.columns if c not in before_cols]
+    print(f"✓ Added {len(added_cols)} school quality proxy features")
+    if added_cols:
+        print(f"  Features: {', '.join(added_cols)}")
+
     return df
 
 

@@ -18,6 +18,7 @@ from datetime import datetime
 # Configuration
 BROWARD_FIPS = "12011"  # Florida = 12, Broward = 011
 CENSUS_API_KEY = os.getenv('CENSUS_API_KEY', 'YOUR_API_KEY_HERE')  # Get free key at https://api.census.gov/data/key_signup.html
+URBAN_SCHOOLS_API = "https://educationdata.urban.org/api/v1/schools/ccd/directory"
 
 
 def fetch_census_acs_data():
@@ -67,8 +68,19 @@ def fetch_census_acs_data():
             
             response = requests.get(url, params=params)
             response.raise_for_status()
-            
-            data = response.json()
+
+            # Census returns an HTML page for invalid keys; detect this explicitly.
+            if "invalid_key" in response.url.lower() or "<html" in response.text[:50].lower():
+                print("  ✗ Census API key appears invalid or not yet activated.")
+                print("    Verify key at https://api.census.gov/data/key_signup.html")
+                return None
+
+            try:
+                data = response.json()
+            except ValueError:
+                print(f"  ✗ Non-JSON Census response for {year}. URL: {response.url}")
+                return None
+
             if len(data) > 1:  # First row is headers
                 row_data = {'year': year}
                 headers = data[0]
@@ -122,31 +134,85 @@ def fetch_census_acs_data():
     return None
 
 
-def fetch_school_ratings():
+def fetch_school_quality_free_data(start_year=2014, end_year=2023):
     """
-    Fetch school ratings for Broward County
-    Note: GreatSchools API requires registration
+    Fetch free school quality proxy data for Broward County from the Urban
+    Institute Education Data Portal (built from NCES CCD data).
     """
-    print("\n=== FETCHING SCHOOL RATINGS ===")
-    print("⚠️  GreatSchools API requires registration at:")
-    print("   https://www.greatschools.org/api/request-api-key/")
-    print("   After obtaining API key, implement fetch logic here.")
-    print("   For now, use: https://www.greatschools.org/florida/fort-lauderdale/")
+    print("\n=== FETCHING SCHOOL QUALITY (FREE NCES/URBAN DATA) ===")
     
-    # Placeholder - would fetch from GreatSchools API
-    # For demonstration, create sample structure
-    school_data = {
-        'district': 'Broward County',
-        'avg_rating': 6.5,  # Out of 10
-        'num_schools': 307,
-        'note': 'Manual data entry required - API key needed'
-    }
-    
-    print(f"  District: {school_data['district']}")
-    print(f"  Avg Rating: {school_data['avg_rating']}/10")
-    print(f"  Total Schools: {school_data['num_schools']}")
-    
-    return school_data
+    yearly_rows = []
+    for year in range(start_year, end_year + 1):
+        try:
+            url = f"{URBAN_SCHOOLS_API}/{year}/"
+            params = {"fips": "12", "per_page": 50000}
+            response = requests.get(url, params=params, timeout=60)
+            response.raise_for_status()
+            payload = response.json()
+            records = payload.get("results", [])
+            
+            # county_code is a 5-digit county FIPS in this endpoint (e.g., 12011 for Broward)
+            broward = [r for r in records if str(r.get("county_code")) == BROWARD_FIPS]
+            if not broward:
+                print(f"  ⚠ No Broward school records found for {year}")
+                continue
+
+            total_schools = len(broward)
+            open_schools = [r for r in broward if str(r.get("school_status", "")).strip() == "1"]
+            charter_count = sum(1 for r in broward if str(r.get("charter", "")).strip() == "1")
+            title_i_count = sum(
+                1 for r in broward
+                if str(r.get("title_i_eligible", "")).strip() == "1" or str(r.get("title_i_schoolwide", "")).strip() == "1"
+            )
+
+            enrollment_values = [r.get("enrollment") for r in broward if isinstance(r.get("enrollment"), (int, float))]
+            teacher_values = [r.get("teachers_fte") for r in broward if isinstance(r.get("teachers_fte"), (int, float))]
+
+            total_enrollment = float(sum(enrollment_values)) if enrollment_values else None
+            total_teachers_fte = float(sum(teacher_values)) if teacher_values else None
+            student_teacher_ratio = (
+                (total_enrollment / total_teachers_fte)
+                if total_enrollment and total_teachers_fte and total_teachers_fte > 0
+                else None
+            )
+
+            yearly_rows.append({
+                "year": year,
+                "school_count_total": total_schools,
+                "school_count_open": len(open_schools),
+                "charter_share_pct": round((charter_count / total_schools) * 100, 2) if total_schools else None,
+                "title_i_share_pct": round((title_i_count / total_schools) * 100, 2) if total_schools else None,
+                "total_enrollment": total_enrollment,
+                "total_teachers_fte": total_teachers_fte,
+                "student_teacher_ratio": round(student_teacher_ratio, 3) if student_teacher_ratio else None,
+            })
+            print(f"  ✓ Fetched school quality proxies for {year} ({total_schools} schools)")
+            time.sleep(0.3)
+        except Exception as e:
+            print(f"  ✗ Failed to fetch school data for {year}: {e}")
+
+    if not yearly_rows:
+        print("  ⚠ No school data was fetched from free providers.")
+        return None
+
+    df = pd.DataFrame(yearly_rows)
+
+    # Expand yearly school metrics to monthly rows for time-series joins.
+    monthly_rows = []
+    for _, row in df.iterrows():
+        for month in range(1, 13):
+            row_copy = row.copy()
+            row_copy["Date"] = pd.Timestamp(year=int(row["year"]), month=month, day=1)
+            monthly_rows.append(row_copy)
+
+    df_monthly = pd.DataFrame(monthly_rows).sort_values("Date").set_index("Date")
+    df_monthly.drop("year", axis=1, inplace=True, errors="ignore")
+
+    out_file = "broward_school_quality_free_data.csv"
+    df_monthly.to_csv(out_file)
+    print(f"\n✓ Saved free school quality data to {out_file}")
+    print(f"  Rows: {len(df_monthly)}, Columns: {len(df_monthly.columns)}")
+    return df_monthly
 
 
 def fetch_fema_flood_data():
@@ -245,10 +311,11 @@ def create_data_manifest():
                 'variables': ['income', 'population', 'education', 'homeownership'],
                 'time_range': '2014-2023'
             },
-            'school_ratings': {
-                'status': 'requires_api_key',
-                'api': 'GreatSchools API',
-                'url': 'https://www.greatschools.org/api/'
+            'school_quality_free': {
+                'status': 'implemented',
+                'api': 'Urban Institute Education Data Portal (NCES CCD)',
+                'url': 'https://educationdata.urban.org/documentation/',
+                'variables': ['enrollment', 'teachers_fte', 'charter_share_pct', 'title_i_share_pct', 'student_teacher_ratio']
             },
             'fema_flood': {
                 'status': 'manual_download_required',
@@ -287,7 +354,7 @@ def main():
     
     # Fetch available data
     census_data = fetch_census_acs_data()
-    school_data = fetch_school_ratings()
+    school_data = fetch_school_quality_free_data()
     flood_info = fetch_fema_flood_data()
     crime_info = fetch_crime_statistics()
     permit_info = fetch_building_permits()
@@ -304,7 +371,10 @@ def main():
     else:
         print("⚠️  Census ACS data: API key required")
     
-    print("⚠️  School ratings: API key required (GreatSchools)")
+    if school_data is not None:
+        print("✓ School quality (free NCES/Urban): Successfully fetched")
+    else:
+        print("⚠️  School quality (free NCES/Urban): Fetch failed")
     print("⚠️  FEMA flood data: Manual download required")
     print("⚠️  Crime statistics: Manual download or API access required")
     print("⚠️  Building permits: Available via Census API (implementation pending)")
@@ -314,7 +384,7 @@ def main():
     print("=" * 70)
     print("\n1. Get Census API key: https://api.census.gov/data/key_signup.html")
     print("2. Set environment variable: set CENSUS_API_KEY=your_key_here")
-    print("3. Get GreatSchools API key: https://www.greatschools.org/api/")
+    print("3. (Optional) Add FLDOE report card metrics: https://www.fldoe.org/accountability/")
     print("4. Download FEMA flood maps: https://msc.fema.gov/portal/home")
     print("5. Download crime data: https://cde.ucr.cjis.gov/")
     print("\nOnce data is fetched, run: python integrate_enhanced_data.py")
