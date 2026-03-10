@@ -321,7 +321,7 @@ Note: Housing prices are complex; other factors (local development, school quali
 
 ## License
 
-Open source - use and modify as needed.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
 
 ## Author
 
