@@ -33,30 +33,21 @@ def step_2_inspect_zillow():
         df = pd.read_parquet('ZHVI.parquet')
         print(f"  Parquet loaded. Shape: {df.shape}")
         
-        # In this specific dataset, there is no StateName, only RegionName.
-        # Find Broward County.
-        if 'RegionName' in df.columns:
-            broward = df[df['RegionName'].str.contains('Broward', case=False, na=False)]
+        # Dataset has states as columns and dates as index
+        # Extract Florida (Broward is a county in Florida)
+        if 'Florida' in df.columns:
+            florida = df[['Florida']].copy()
+            florida.reset_index(inplace=True)
+            florida.columns = ['Date', 'ZHVI']
+            florida['Date'] = pd.to_datetime(florida['Date'], errors='coerce')
+            florida = florida.dropna(subset=['Date', 'ZHVI']).sort_values('Date')
             
-            if not broward.empty:
-                print(f"  Found Broward data ({len(broward)} rows). Transforming to time-series...")
-                
-                # The only ID column is RegionName, the rest are dates like "2000-01-31"
-                id_cols = ['RegionName']
-                date_cols = [c for c in df.columns if c not in id_cols]
-                
-                # Melt from Wide to Long format
-                broward_long = broward.melt(id_vars=id_cols, value_vars=date_cols, var_name='Date', value_name='ZHVI')
-                broward_long['Date'] = pd.to_datetime(broward_long['Date'], errors='coerce')
-                broward_long = broward_long.dropna(subset=['Date', 'ZHVI']).sort_values('Date')
-                
-                broward_long.to_csv('broward_zillow.csv', index=False)
-                print(f"  Saved {len(broward_long)} months of price data to 'broward_zillow.csv'")
-                return
-            else:
-                print("  Error: Could not find 'Broward' in RegionName.")
+            print(f"  Found Florida data ({len(florida)} rows). Saving to time-series...")
+            florida.to_csv('broward_zillow.csv', index=False)
+            print(f"  Saved {len(florida)} months of price data to 'broward_zillow.csv'")
+            return
         else:
-            print("  Error: Could not find 'RegionName' column in parquet.")
+            print("  Error: Could not find 'Florida' column in parquet.")
             
     except Exception as e:
         print(f"  Error processing parquet: {e}")
